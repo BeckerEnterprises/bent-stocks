@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Stocks (bent.stocks)",
+        "description": "Fetch prices for cryptocurrencies and securities. New entries on the server automatically appear as sensors.",
+        "data": {
+          "base_url": "Server address",
+          "crypto": "Cryptocurrencies",
+          "funds": "Securities (stocks, funds, ETFs)",
+          "scan_interval": "Update interval"
+        },
+        "data_description": {
+          "base_url": "Usually leave unchanged.",
+          "scan_interval": "How often prices are fetched (in minutes)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the server. Check the address and your internet connection.",
+      "invalid_data": "The server did not return valid price data.",
+      "no_selection": "Please select at least one category."
+    },
+    "abort": {
+      "already_configured": "This server is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "crypto": "Cryptocurrencies",
+          "funds": "Securities (stocks, funds, ETFs)",
+          "scan_interval": "Update interval"
+        },
+        "data_description": {
+          "scan_interval": "How often prices are fetched (in minutes)."
+        }
+      }
+    },
+    "error": {
+      "no_selection": "Please select at least one category."
+    }
+  },
+  "device": {
+    "crypto": {
+      "name": "Cryptocurrencies"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "price": { "name": "Price {exchange}" },
+      "change": { "name": "Change {exchange}" },
+      "percent": { "name": "Change percent {exchange}" }
+    }
+  }
+}

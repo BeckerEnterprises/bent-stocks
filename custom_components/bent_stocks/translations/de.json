@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Stocks (bent.stocks) einrichten",
+        "description": "Kurse für Kryptowährungen und Wertpapiere abrufen. Neue Einträge auf dem Server erscheinen automatisch als Sensoren.",
+        "data": {
+          "base_url": "Server-Adresse",
+          "crypto": "Kryptowährungen",
+          "funds": "Wertpapiere (Aktien, Fonds, ETFs)",
+          "scan_interval": "Abrufintervall"
+        },
+        "data_description": {
+          "base_url": "Normalerweise unverändert lassen.",
+          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Server nicht erreichbar. Adresse und Internetverbindung prüfen.",
+      "invalid_data": "Der Server liefert keine gültigen Kursdaten.",
+      "no_selection": "Bitte mindestens einen Bereich auswählen."
+    },
+    "abort": {
+      "already_configured": "Dieser Server ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "data": {
+          "crypto": "Kryptowährungen",
+          "funds": "Wertpapiere (Aktien, Fonds, ETFs)",
+          "scan_interval": "Abrufintervall"
+        },
+        "data_description": {
+          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten)."
+        }
+      }
+    },
+    "error": {
+      "no_selection": "Bitte mindestens einen Bereich auswählen."
+    }
+  },
+  "device": {
+    "crypto": {
+      "name": "Kryptowährungen"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "price": { "name": "Kurs {exchange}" },
+      "change": { "name": "Veränderung {exchange}" },
+      "percent": { "name": "Veränderung in Prozent {exchange}" }
+    }
+  }
+}

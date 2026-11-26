@@ -1,0 +1,13 @@
+{
+  "domain": "bent_stocks",
+  "name": "Stocks (bent.stocks)",
+  "codeowners": ["@BeckerEnterprises"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/BeckerEnterprises/bent-stocks",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/BeckerEnterprises/bent-stocks/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
