@@ -1,3 +1,5 @@
+<img src="custom_components/bent_stocks/brand/icon@2x.png" alt="Icon" width="96" align="right">
+
 # Stocks (bent.stocks)
 
 Home-Assistant-Integration für Krypto- und Wertpapierkurse von
