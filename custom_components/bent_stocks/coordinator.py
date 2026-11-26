@@ -20,6 +20,20 @@ from .const import CRYPTO_FILE, DOMAIN, FUNDS_FILE, REQUEST_TIMEOUT
 _LOGGER = logging.getLogger(__name__)
 
 
+CRYPTO_PERIODS: tuple[str, ...] = ("1h", "24h", "7d", "30d")
+
+
+def trend(value: float | None) -> str | None:
+    """Richtung einer Veränderung: up, down oder flat."""
+    if value is None:
+        return None
+    if value > 0:
+        return "up"
+    if value < 0:
+        return "down"
+    return "flat"
+
+
 class CannotConnect(Exception):
     """Server nicht erreichbar oder HTTP-Fehler."""
 
@@ -38,6 +52,11 @@ class CryptoCoin:
     currency: str | None
     price_updated: str | None
     last_updated: str | None
+    # Veränderung in Prozent je Zeitraum ("1h", "24h", "7d", "30d"); nur
+    # Zeiträume, die der Server liefert, sind enthalten.
+    percent_change: dict[str, float | None] = field(default_factory=dict)
+    market_cap: float | None = None
+    volume_24h: float | None = None
 
 
 @dataclass(slots=True)
@@ -108,6 +127,13 @@ def parse_crypto(raw: Any) -> dict[str, CryptoCoin]:
             currency=_to_str(price.get("currency")),
             price_updated=_to_str(price.get("last_updated")),
             last_updated=_to_str(item.get("last_updated")),
+            percent_change={
+                period: _to_float(item[f"percent_change_{period}"])
+                for period in CRYPTO_PERIODS
+                if f"percent_change_{period}" in item
+            },
+            market_cap=_to_float(item.get("market_cap")),
+            volume_24h=_to_float(item.get("volume_24h")),
         )
     return coins
 

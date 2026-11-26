@@ -14,7 +14,14 @@ CRYPTO: dict[str, Any] = {
         "name": "Bitcoin",
         "price": {"value": 55282.63, "currency": "EUR", "last_updated": "2026-11-26T11:59:03.000Z"},
         "last_updated": "2026-11-26T11:59:33.049Z",
+        "percent_change_1h": 0.08,
+        "percent_change_24h": 3.75,
+        "percent_change_7d": -4.83,
+        "percent_change_30d": -24.08,
+        "market_cap": 1114103053584.76,
+        "volume_24h": 34775442076.76,
     },
+    # DOGE im alten Format ohne Veränderungswerte
     "DOGE": {
         "name": "Dogecoin",
         "price": {"value": 0.0517, "currency": "EUR", "last_updated": "2026-11-26T11:59:03.000Z"},

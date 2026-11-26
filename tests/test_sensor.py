@@ -76,8 +76,8 @@ async def test_entities_created(hass: HomeAssistant, aioclient_mock, crypto_data
     assert float(pct.state) == 0.02
     assert pct.attributes["unit_of_measurement"] == "%"
 
-    # 2 Coins + 1 Wertpapier x 2 Börsen x 3 Werte
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 8
+    # 2 Coins + 3 Veränderungs-Sensoren BTC + 1 Wertpapier x 2 Börsen x 3 Werte
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 11
 
 
 async def test_new_entries_added_automatically(
@@ -102,7 +102,7 @@ async def test_new_entries_added_automatically(
     assert float(hass.states.get("sensor.cryptocurrencies_solana").state) == 64.5
     assert float(hass.states.get("sensor.netflix_inc_price_frankfurt").state) == 54.2
     assert float(hass.states.get("sensor.amazon_com_inc_price_xetra").state) == 224
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 15
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 18
 
 
 async def test_removed_entry_unavailable(
@@ -141,7 +141,8 @@ async def test_server_down_then_recovers(
 async def test_only_crypto(hass: HomeAssistant, aioclient_mock, crypto_data):
     aioclient_mock.get(f"{BASE_URL}/crypto.json", json=crypto_data)
     entry = await _setup(hass, **{CONF_FUNDS: False})
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 2
+    # BTC: Kurs + 3 Veränderungen, DOGE: nur Kurs
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 5
 
 
 async def test_setup_retry_when_offline(hass: HomeAssistant, aioclient_mock):
@@ -171,3 +172,72 @@ async def test_unload_and_options(hass: HomeAssistant, aioclient_mock, crypto_da
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_crypto_change_sensors(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+):
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _setup(hass)
+
+    day = hass.states.get("sensor.cryptocurrencies_bitcoin_change_24_h")
+    assert float(day.state) == 3.75
+    assert day.attributes["unit_of_measurement"] == "%"
+    assert day.attributes["icon"] == "mdi:trending-up"
+    assert day.attributes["trend"] == "up"
+    week = hass.states.get("sensor.cryptocurrencies_bitcoin_change_7_days")
+    assert float(week.state) == -4.83
+    assert week.attributes["icon"] == "mdi:trending-down"
+    assert hass.states.get("sensor.cryptocurrencies_bitcoin_change_30_days") is not None
+
+    btc = hass.states.get("sensor.cryptocurrencies_bitcoin")
+    assert btc.attributes["percent_change_1h"] == 0.08
+    assert btc.attributes["trend"] == "up"
+    assert btc.attributes["market_cap"] == 1114103053584.76
+
+    # Altes Format: keine Veränderungs-Sensoren, Kurs-Sensor ohne Trend
+    assert hass.states.get("sensor.cryptocurrencies_dogecoin_change_24_h") is None
+    assert "trend" not in hass.states.get("sensor.cryptocurrencies_dogecoin").attributes
+
+
+async def test_crypto_change_sensors_appear_later(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+):
+    """Liefert der Server die Felder erst später, entstehen die Sensoren dann."""
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _setup(hass)
+    assert hass.states.get("sensor.cryptocurrencies_dogecoin_change_24_h") is None
+
+    crypto_data["DOGE"]["percent_change_24h"] = -1.5
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _tick(hass)
+    state = hass.states.get("sensor.cryptocurrencies_dogecoin_change_24_h")
+    assert float(state.state) == -1.5
+    assert state.attributes["icon"] == "mdi:trending-down"
+
+
+async def test_fund_trend_icons_and_attributes(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+):
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _setup(hass)
+
+    up = hass.states.get("sensor.amazon_com_inc_change_percent_frankfurt")
+    assert up.attributes["icon"] == "mdi:trending-up"
+    assert up.attributes["trend"] == "up"
+    down = hass.states.get("sensor.amazon_com_inc_change_stuttgart")
+    assert down.attributes["icon"] == "mdi:trending-down"
+
+    price = hass.states.get("sensor.amazon_com_inc_price_frankfurt")
+    assert "icon" not in price.attributes
+    assert price.attributes["percent_change"] == 0.02
+    assert price.attributes["price_change"] == 0.05
+    assert price.attributes["trend"] == "up"
+
+    funds_data["shares"]["amazon"]["stock"]["1"].update(
+        {"price_change": 0, "percent_change": 0}
+    )
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _tick(hass)
+    flat = hass.states.get("sensor.amazon_com_inc_change_percent_frankfurt")
+    assert flat.attributes["icon"] == "mdi:trending-neutral"

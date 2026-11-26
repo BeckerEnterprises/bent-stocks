@@ -42,7 +42,13 @@ Bereiche und Intervall lassen sich später unter **Konfigurieren** ändern.
 ### Kryptowährungen
 Ein Gerät **Kryptowährungen** mit einem Sensor pro Coin, z. B.
 `sensor.kryptowahrungen_bitcoin` (Kurs in EUR).
-Attribute: `symbol`, `last_updated`.
+Attribute: `symbol`, `last_updated` und – sofern der Server sie liefert –
+`percent_change_1h`, `percent_change_24h`, `percent_change_7d`, `percent_change_30d`,
+`market_cap`, `volume_24h` sowie `trend` (`up` / `down` / `flat`, bezogen auf 24 h).
+
+Liefert der Server Veränderungswerte, gibt es pro Coin zusätzlich drei Sensoren in %:
+`… Veränderung 24 h`, `… Veränderung 7 Tage` und `… Veränderung 30 Tage`,
+z. B. `sensor.kryptowahrungen_bitcoin_veranderung_24_h`.
 
 ### Wertpapiere
 Ein Gerät pro Wertpapier (ISIN und WKN stehen in den Geräteinfos). Pro Börse gibt es
@@ -54,7 +60,13 @@ drei Sensoren, z. B. für Amazon an der Börse Frankfurt:
 | `sensor.amazon_com_inc_veranderung_frankfurt` | Veränderung zum Vortag in EUR |
 | `sensor.amazon_com_inc_veranderung_in_prozent_frankfurt` | Veränderung zum Vortag in % |
 
-Attribute: `isin`, `wkn`, `boerse`, `time`.
+Attribute: `isin`, `wkn`, `boerse`, `time`, `trend` (`up` / `down` / `flat`); der
+Kurs-Sensor hat zusätzlich `price_change` und `percent_change`, damit Karten Kurs und
+Veränderung aus einer Entität anzeigen können.
+
+Die Veränderungs-Sensoren zeigen die Richtung im Icon (`mdi:trending-up`,
+`mdi:trending-down`, `mdi:trending-neutral`). Für eine grün/rote Einfärbung im
+Dashboard eignet sich das Attribut `trend`.
 
 Alle Sensoren haben `state_class: measurement` und erscheinen damit in den
 Langzeitstatistiken (Verlaufsgraphen, Statistik-Karten).

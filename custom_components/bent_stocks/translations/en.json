@@ -50,9 +50,24 @@
   },
   "entity": {
     "sensor": {
-      "price": { "name": "Price {exchange}" },
-      "change": { "name": "Change {exchange}" },
-      "percent": { "name": "Change percent {exchange}" }
+      "price": {
+        "name": "Price {exchange}"
+      },
+      "change": {
+        "name": "Change {exchange}"
+      },
+      "percent": {
+        "name": "Change percent {exchange}"
+      },
+      "crypto_change_24h": {
+        "name": "{coin} change 24 h"
+      },
+      "crypto_change_7d": {
+        "name": "{coin} change 7 days"
+      },
+      "crypto_change_30d": {
+        "name": "{coin} change 30 days"
+      }
     }
   }
 }

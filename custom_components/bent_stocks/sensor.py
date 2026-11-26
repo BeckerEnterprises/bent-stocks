@@ -15,11 +15,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import BentStocksConfigEntry
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import (
+    CRYPTO_PERIODS,
     CryptoCoin,
     CryptoCoordinator,
     Fund,
     FundsCoordinator,
     Quote,
+    trend,
 )
 
 PARALLEL_UPDATES = 0
@@ -35,6 +37,16 @@ FUND_VALUES: dict[str, tuple[str, int | None, Callable[[Quote], float | None]]] 
     "percent": (PERCENTAGE, 2, lambda q: q.percent_change),
 }
 
+# Zeiträume, für die bei Krypto eigene Veränderungs-Sensoren entstehen
+# (1h steht nur als Attribut am Kurs-Sensor, ist als Sensor zu unruhig).
+CRYPTO_CHANGE_SENSORS: tuple[str, ...] = ("24h", "7d", "30d")
+
+TREND_ICONS = {
+    "up": "mdi:trending-up",
+    "down": "mdi:trending-down",
+    "flat": "mdi:trending-neutral",
+}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -45,18 +57,25 @@ async def async_setup_entry(
     data = entry.runtime_data
 
     if (crypto := data.crypto) is not None:
-        known_coins: set[str] = set()
+        known_crypto: set[tuple[str, str]] = set()
 
         @callback
         def _add_new_coins() -> None:
             if crypto.data is None:
                 return
-            new = [
-                CryptoSensor(crypto, entry.entry_id, coin)
-                for symbol, coin in crypto.data.items()
-                if symbol not in known_coins
-            ]
-            known_coins.update(entity.symbol for entity in new)
+            new: list[SensorEntity] = []
+            for symbol, coin in crypto.data.items():
+                if (symbol, "price") not in known_crypto:
+                    known_crypto.add((symbol, "price"))
+                    new.append(CryptoSensor(crypto, entry.entry_id, coin))
+                for period in CRYPTO_CHANGE_SENSORS:
+                    if period in coin.percent_change and (
+                        (symbol, period) not in known_crypto
+                    ):
+                        known_crypto.add((symbol, period))
+                        new.append(
+                            CryptoChangeSensor(crypto, entry.entry_id, coin, period)
+                        )
             if new:
                 async_add_entities(new)
 
@@ -100,34 +119,45 @@ def _precision(value: float | None) -> int:
     return 6
 
 
-class CryptoSensor(CoordinatorEntity[CryptoCoordinator], SensorEntity):
-    """Kurs einer Kryptowährung."""
+def _crypto_device(entry_id: str) -> DeviceInfo:
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"{entry_id}_crypto")},
+        translation_key="crypto",
+        manufacturer=MANUFACTURER,
+        entry_type=DeviceEntryType.SERVICE,
+    )
+
+
+class _CryptoBase(CoordinatorEntity[CryptoCoordinator], SensorEntity):
+    """Gemeinsame Basis der Krypto-Sensoren."""
 
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(
-        self, coordinator: CryptoCoordinator, entry_id: str, coin: CryptoCoin
-    ) -> None:
+    def __init__(self, coordinator: CryptoCoordinator, coin: CryptoCoin) -> None:
         super().__init__(coordinator)
         self.symbol = coin.symbol
-        self._attr_unique_id = f"{entry_id}_crypto_{coin.symbol}"
-        self._attr_name = coin.name
-        self._attr_native_unit_of_measurement = coin.currency or DEFAULT_CURRENCY
-        self._attr_suggested_display_precision = _precision(coin.price)
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_crypto")},
-            translation_key="crypto",
-            manufacturer=MANUFACTURER,
-            entry_type=DeviceEntryType.SERVICE,
-        )
 
     @property
     def _coin(self) -> CryptoCoin | None:
         if self.coordinator.data is None:
             return None
         return self.coordinator.data.get(self.symbol)
+
+
+class CryptoSensor(_CryptoBase):
+    """Kurs einer Kryptowährung."""
+
+    def __init__(
+        self, coordinator: CryptoCoordinator, entry_id: str, coin: CryptoCoin
+    ) -> None:
+        super().__init__(coordinator, coin)
+        self._attr_unique_id = f"{entry_id}_crypto_{coin.symbol}"
+        self._attr_name = coin.name
+        self._attr_native_unit_of_measurement = coin.currency or DEFAULT_CURRENCY
+        self._attr_suggested_display_precision = _precision(coin.price)
+        self._attr_device_info = _crypto_device(entry_id)
 
     @property
     def available(self) -> bool:
@@ -144,7 +174,57 @@ class CryptoSensor(CoordinatorEntity[CryptoCoordinator], SensorEntity):
         coin = self._coin
         if coin is None:
             return {"symbol": self.symbol}
-        return {"symbol": coin.symbol, "last_updated": coin.price_updated}
+        attrs: dict[str, Any] = {
+            "symbol": coin.symbol,
+            "last_updated": coin.price_updated,
+        }
+        for period, value in coin.percent_change.items():
+            attrs[f"percent_change_{period}"] = value
+        if "24h" in coin.percent_change:
+            attrs["trend"] = trend(coin.percent_change["24h"])
+        if coin.market_cap is not None:
+            attrs["market_cap"] = coin.market_cap
+        if coin.volume_24h is not None:
+            attrs["volume_24h"] = coin.volume_24h
+        return attrs
+
+
+class CryptoChangeSensor(_CryptoBase):
+    """Prozentuale Veränderung einer Kryptowährung über einen Zeitraum."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 2
+
+    def __init__(
+        self,
+        coordinator: CryptoCoordinator,
+        entry_id: str,
+        coin: CryptoCoin,
+        period: str,
+    ) -> None:
+        super().__init__(coordinator, coin)
+        self.period = period
+        self._attr_unique_id = f"{entry_id}_crypto_{coin.symbol}_change_{period}"
+        self._attr_translation_key = f"crypto_change_{period}"
+        self._attr_translation_placeholders = {"coin": coin.name}
+        self._attr_device_info = _crypto_device(entry_id)
+
+    @property
+    def native_value(self) -> float | None:
+        coin = self._coin
+        return coin.percent_change.get(self.period) if coin else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def icon(self) -> str | None:
+        return TREND_ICONS.get(trend(self.native_value) or "", None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"symbol": self.symbol, "trend": trend(self.native_value)}
 
 
 class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
@@ -205,14 +285,37 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
         return self._getter(quote) if quote else None
 
     @property
+    def _trend(self) -> str | None:
+        quote = self._quote
+        if quote is None:
+            return None
+        return trend(
+            quote.percent_change
+            if quote.percent_change is not None
+            else quote.price_change
+        )
+
+    @property
+    def icon(self) -> str | None:
+        # Kurs-Sensoren behalten das Standard-Icon, Veränderungen zeigen die Richtung.
+        if self.value_key == "price":
+            return None
+        return TREND_ICONS.get(self._trend or "", None)
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         fund = self._fund
         quote = self._quote
         if fund is None or quote is None:
             return {}
-        return {
+        attrs: dict[str, Any] = {
             "isin": fund.isin,
             "wkn": fund.wkn,
             "boerse": quote.exchange,
             "time": self.coordinator.data.time,
+            "trend": self._trend,
         }
+        if self.value_key == "price":
+            attrs["price_change"] = quote.price_change
+            attrs["percent_change"] = quote.percent_change
+        return attrs

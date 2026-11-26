@@ -50,9 +50,24 @@
   },
   "entity": {
     "sensor": {
-      "price": { "name": "Kurs {exchange}" },
-      "change": { "name": "Veränderung {exchange}" },
-      "percent": { "name": "Veränderung in Prozent {exchange}" }
+      "price": {
+        "name": "Kurs {exchange}"
+      },
+      "change": {
+        "name": "Veränderung {exchange}"
+      },
+      "percent": {
+        "name": "Veränderung in Prozent {exchange}"
+      },
+      "crypto_change_24h": {
+        "name": "{coin} Veränderung 24 h"
+      },
+      "crypto_change_7d": {
+        "name": "{coin} Veränderung 7 Tage"
+      },
+      "crypto_change_30d": {
+        "name": "{coin} Veränderung 30 Tage"
+      }
     }
   }
 }
