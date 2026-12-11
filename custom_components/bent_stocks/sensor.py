@@ -162,7 +162,11 @@ class CryptoSensor(_CryptoBase):
     @property
     def available(self) -> bool:
         coin = self._coin
-        return super().available and coin is not None and coin.price is not None
+        return (
+            self.coordinator.within_stale_limit
+            and coin is not None
+            and coin.price is not None
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -177,6 +181,7 @@ class CryptoSensor(_CryptoBase):
         attrs: dict[str, Any] = {
             "symbol": coin.symbol,
             "last_updated": coin.price_updated,
+            "stale": coin.stale,
         }
         for period, value in coin.percent_change.items():
             attrs[f"percent_change_{period}"] = value
@@ -216,7 +221,7 @@ class CryptoChangeSensor(_CryptoBase):
 
     @property
     def available(self) -> bool:
-        return super().available and self.native_value is not None
+        return self.coordinator.within_stale_limit and self.native_value is not None
 
     @property
     def icon(self) -> str | None:
@@ -224,7 +229,12 @@ class CryptoChangeSensor(_CryptoBase):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"symbol": self.symbol, "trend": trend(self.native_value)}
+        coin = self._coin
+        return {
+            "symbol": self.symbol,
+            "trend": trend(self.native_value),
+            "stale": bool(coin and coin.stale),
+        }
 
 
 class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
@@ -277,7 +287,11 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
     @property
     def available(self) -> bool:
         quote = self._quote
-        return super().available and quote is not None and self._getter(quote) is not None
+        return (
+            self.coordinator.within_stale_limit
+            and quote is not None
+            and self._getter(quote) is not None
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -314,6 +328,8 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
             "boerse": quote.exchange,
             "time": self.coordinator.data.time,
             "trend": self._trend,
+            "updated": quote.updated,
+            "stale": quote.stale,
         }
         if self.value_key == "price":
             attrs["price_change"] = quote.price_change

@@ -8,11 +8,13 @@
           "base_url": "Server-Adresse",
           "crypto": "Kryptowährungen",
           "funds": "Wertpapiere (Aktien, Fonds, ETFs)",
-          "scan_interval": "Abrufintervall"
+          "scan_interval": "Abrufintervall",
+          "stale_hours": "Kurse bei Ausfall weiter anzeigen"
         },
         "data_description": {
           "base_url": "Normalerweise unverändert lassen.",
-          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten)."
+          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten).",
+          "stale_hours": "So lange (in Stunden) bleiben die letzten gültigen Kurse sichtbar, wenn der Abruf scheitert. Danach werden sie „nicht verfügbar“."
         }
       }
     },
@@ -32,10 +34,12 @@
         "data": {
           "crypto": "Kryptowährungen",
           "funds": "Wertpapiere (Aktien, Fonds, ETFs)",
-          "scan_interval": "Abrufintervall"
+          "scan_interval": "Abrufintervall",
+          "stale_hours": "Kurse bei Ausfall weiter anzeigen"
         },
         "data_description": {
-          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten)."
+          "scan_interval": "Wie oft die Kurse abgefragt werden (in Minuten).",
+          "stale_hours": "So lange (in Stunden) bleiben die letzten gültigen Kurse sichtbar, wenn der Abruf scheitert. Danach werden sie „nicht verfügbar“."
         }
       }
     },
@@ -46,6 +50,9 @@
   "device": {
     "crypto": {
       "name": "Kryptowährungen"
+    },
+    "status": {
+      "name": "Datenabruf"
     }
   },
   "entity": {
@@ -67,6 +74,14 @@
       },
       "crypto_change_30d": {
         "name": "{coin} Veränderung 30 Tage"
+      }
+    },
+    "binary_sensor": {
+      "problem_crypto": {
+        "name": "Abrufproblem Krypto"
+      },
+      "problem_funds": {
+        "name": "Abrufproblem Wertpapiere"
       }
     }
   }

@@ -8,11 +8,13 @@
           "base_url": "Server address",
           "crypto": "Cryptocurrencies",
           "funds": "Securities (stocks, funds, ETFs)",
-          "scan_interval": "Update interval"
+          "scan_interval": "Update interval",
+          "stale_hours": "Keep showing prices after an outage"
         },
         "data_description": {
           "base_url": "Usually leave unchanged.",
-          "scan_interval": "How often prices are fetched (in minutes)."
+          "scan_interval": "How often prices are fetched (in minutes).",
+          "stale_hours": "How long (in hours) the last valid prices stay visible when fetching fails. After that they become unavailable."
         }
       }
     },
@@ -32,10 +34,12 @@
         "data": {
           "crypto": "Cryptocurrencies",
           "funds": "Securities (stocks, funds, ETFs)",
-          "scan_interval": "Update interval"
+          "scan_interval": "Update interval",
+          "stale_hours": "Keep showing prices after an outage"
         },
         "data_description": {
-          "scan_interval": "How often prices are fetched (in minutes)."
+          "scan_interval": "How often prices are fetched (in minutes).",
+          "stale_hours": "How long (in hours) the last valid prices stay visible when fetching fails. After that they become unavailable."
         }
       }
     },
@@ -46,6 +50,9 @@
   "device": {
     "crypto": {
       "name": "Cryptocurrencies"
+    },
+    "status": {
+      "name": "Data retrieval"
     }
   },
   "entity": {
@@ -67,6 +74,14 @@
       },
       "crypto_change_30d": {
         "name": "{coin} change 30 days"
+      }
+    },
+    "binary_sensor": {
+      "problem_crypto": {
+        "name": "Crypto retrieval problem"
+      },
+      "problem_funds": {
+        "name": "Securities retrieval problem"
       }
     }
   }

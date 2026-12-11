@@ -20,6 +20,7 @@ from custom_components.bent_stocks.const import (
     CONF_CRYPTO,
     CONF_FUNDS,
     CONF_SCAN_INTERVAL,
+    CONF_STALE_HOURS,
     DOMAIN,
 )
 
@@ -77,7 +78,8 @@ async def test_entities_created(hass: HomeAssistant, aioclient_mock, crypto_data
     assert pct.attributes["unit_of_measurement"] == "%"
 
     # 2 Coins + 3 Veränderungs-Sensoren BTC + 1 Wertpapier x 2 Börsen x 3 Werte
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 11
+    # + 2 Problem-Sensoren
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 13
 
 
 async def test_new_entries_added_automatically(
@@ -102,47 +104,107 @@ async def test_new_entries_added_automatically(
     assert float(hass.states.get("sensor.cryptocurrencies_solana").state) == 64.5
     assert float(hass.states.get("sensor.netflix_inc_price_frankfurt").state) == 54.2
     assert float(hass.states.get("sensor.amazon_com_inc_price_xetra").state) == 224
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 18
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 20
 
 
-async def test_removed_entry_unavailable(
-    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+PROBLEM_CRYPTO = "binary_sensor.data_retrieval_crypto_retrieval_problem"
+PROBLEM_FUNDS = "binary_sensor.data_retrieval_securities_retrieval_problem"
+
+
+async def _later(hass: HomeAssistant, freezer, hours: float) -> None:
+    freezer.tick(timedelta(hours=hours))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+
+async def test_removed_entry_kept_as_stale_then_unavailable(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data, freezer
 ):
+    """Fehlt ein Eintrag, bleibt der letzte Wert bis zur Frist sichtbar."""
     _mock(aioclient_mock, crypto_data, funds_data)
-    await _setup(hass)
+    await _setup(hass, **{CONF_STALE_HOURS: 1})
+    assert hass.states.get(PROBLEM_CRYPTO).state == "off"
+    assert hass.states.get(PROBLEM_FUNDS).state == "off"
 
     del crypto_data["DOGE"]
     del funds_data["shares"]["amazon"]["stock"]["47"]
     _mock(aioclient_mock, crypto_data, funds_data)
     await _tick(hass)
 
+    doge = hass.states.get("sensor.cryptocurrencies_dogecoin")
+    assert float(doge.state) == 0.0517
+    assert doge.attributes["stale"] is True
+    stuttgart = hass.states.get("sensor.amazon_com_inc_price_stuttgart")
+    assert float(stuttgart.state) == 223
+    assert stuttgart.attributes["stale"] is True
+    assert hass.states.get("sensor.cryptocurrencies_bitcoin").attributes["stale"] is False
+    assert hass.states.get(PROBLEM_CRYPTO).state == "on"
+    assert "DOGE" in hass.states.get(PROBLEM_CRYPTO).attributes["problems"][0]
+    assert hass.states.get(PROBLEM_FUNDS).state == "on"
+
+    # Nach Ablauf der Frist: nicht mehr verfügbar, Problem gelöst
+    await _later(hass, freezer, 2)
     assert hass.states.get("sensor.cryptocurrencies_dogecoin").state == STATE_UNAVAILABLE
     assert hass.states.get("sensor.amazon_com_inc_price_stuttgart").state == STATE_UNAVAILABLE
-    assert hass.states.get("sensor.cryptocurrencies_bitcoin").state != STATE_UNAVAILABLE
+    assert hass.states.get(PROBLEM_CRYPTO).state == "off"
 
 
-async def test_server_down_then_recovers(
-    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+async def test_server_down_keeps_values_then_unavailable(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data, freezer
 ):
     _mock(aioclient_mock, crypto_data, funds_data)
-    await _setup(hass)
+    await _setup(hass, **{CONF_STALE_HOURS: 1})
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{BASE_URL}/crypto.json", status=500)
     aioclient_mock.get(f"{BASE_URL}/funds.json", status=500)
     await _tick(hass)
+    # Innerhalb der Frist: letzter Wert bleibt, Problem wird gemeldet
+    assert float(hass.states.get("sensor.cryptocurrencies_bitcoin").state) == 55282.63
+    problem = hass.states.get(PROBLEM_CRYPTO)
+    assert problem.state == "on"
+    assert "fehlgeschlagen" in problem.attributes["problems"][0]
+    assert problem.attributes["last_error"]
+
+    await _later(hass, freezer, 2)
     assert hass.states.get("sensor.cryptocurrencies_bitcoin").state == STATE_UNAVAILABLE
+    assert hass.states.get(PROBLEM_CRYPTO).state == "on"
 
     _mock(aioclient_mock, crypto_data, funds_data)
     await _tick(hass)
     assert float(hass.states.get("sensor.cryptocurrencies_bitcoin").state) == 55282.63
+    assert hass.states.get(PROBLEM_CRYPTO).state == "off"
+    assert hass.states.get(PROBLEM_FUNDS).state == "off"
+
+
+async def test_server_reported_errors_and_stale_quotes(
+    hass: HomeAssistant, aioclient_mock, crypto_data, funds_data
+):
+    """funds.json meldet Fehler und markiert übernommene Kurse als stale."""
+    funds_data["shares"]["amazon"]["stock"]["47"].update(
+        {"stale": True, "updated": "2026-12-10T17:00:00+01:00"}
+    )
+    funds_data["errors"] = [
+        {"key": "amazon", "boerse": "Stuttgart", "message": "Timeout"}
+    ]
+    _mock(aioclient_mock, crypto_data, funds_data)
+    await _setup(hass)
+
+    price = hass.states.get("sensor.amazon_com_inc_price_stuttgart")
+    assert float(price.state) == 223
+    assert price.attributes["stale"] is True
+    assert price.attributes["updated"] == "2026-12-10T17:00:00+01:00"
+    problem = hass.states.get(PROBLEM_FUNDS)
+    assert problem.state == "on"
+    assert any("amazon/Stuttgart" in p for p in problem.attributes["problems"])
+    assert any("Veraltete Kurse" in p for p in problem.attributes["problems"])
 
 
 async def test_only_crypto(hass: HomeAssistant, aioclient_mock, crypto_data):
     aioclient_mock.get(f"{BASE_URL}/crypto.json", json=crypto_data)
     entry = await _setup(hass, **{CONF_FUNDS: False})
-    # BTC: Kurs + 3 Veränderungen, DOGE: nur Kurs
-    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 5
+    # BTC: Kurs + 3 Veränderungen, DOGE: nur Kurs, + Problem-Sensor Krypto
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 6
 
 
 async def test_setup_retry_when_offline(hass: HomeAssistant, aioclient_mock):

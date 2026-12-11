@@ -15,12 +15,14 @@ from .const import (
     CONF_CRYPTO,
     CONF_FUNDS,
     CONF_SCAN_INTERVAL,
+    CONF_STALE_HOURS,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_STALE_HOURS,
     DOMAIN,
 )
 from .coordinator import CryptoCoordinator, FundsCoordinator
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 
 @dataclass(slots=True)
@@ -45,14 +47,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: BentStocksConfigEntry) -
     interval = timedelta(
         minutes=get_option(entry, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
+    stale_limit = timedelta(
+        hours=get_option(entry, CONF_STALE_HOURS, DEFAULT_STALE_HOURS)
+    )
 
     crypto = (
-        CryptoCoordinator(hass, entry, base_url, interval)
+        CryptoCoordinator(hass, entry, base_url, interval, stale_limit)
         if get_option(entry, CONF_CRYPTO, True)
         else None
     )
     funds = (
-        FundsCoordinator(hass, entry, base_url, interval)
+        FundsCoordinator(hass, entry, base_url, interval, stale_limit)
         if get_option(entry, CONF_FUNDS, True)
         else None
     )
@@ -85,6 +90,8 @@ async def async_remove_config_entry_device(
     for domain, identifier in device.identifiers:
         if domain != DOMAIN:
             continue
+        if identifier == f"{entry.entry_id}_status":
+            return False
         if identifier == f"{entry.entry_id}_crypto":
             return data.crypto is None
         if identifier.startswith(f"{entry.entry_id}_fund_"):

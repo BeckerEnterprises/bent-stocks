@@ -42,6 +42,7 @@ async def test_flow_success(hass: HomeAssistant, aioclient_mock, crypto_data, fu
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_BASE_URL] == BASE_URL
+    assert result["data"]["stale_hours"] == 96
 
 
 async def test_flow_cannot_connect(hass: HomeAssistant, aioclient_mock):

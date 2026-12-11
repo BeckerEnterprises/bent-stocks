@@ -74,6 +74,17 @@ Langzeitstatistiken (Verlaufsgraphen, Statistik-Karten).
 > Die genauen Entitäts-IDs hängen von der Sprache ab, in der Home Assistant beim
 > Anlegen läuft. Sie lassen sich in der Oberfläche jederzeit umbenennen.
 
+### Ausfälle und Problem-Sensoren
+Kann der Server nicht erreicht werden oder fehlen einzelne Kurse, bleiben die **letzten
+gültigen Werte bis zu 4 Tage** sichtbar (Attribut `stale: true`, Option
+„Kurse bei Ausfall weiter anzeigen“). Erst danach werden sie „nicht verfügbar“.
+
+Das Gerät **Datenabruf** hat zwei Problem-Sensoren:
+`binary_sensor.datenabruf_abrufproblem_krypto` und
+`binary_sensor.datenabruf_abrufproblem_wertpapiere`. Sie sind an, solange ein Abruf
+scheitert, der Server Fehler meldet oder Kurse veraltet sind. Im Attribut `problems`
+steht, was los ist. Damit lässt sich z. B. per Automation eine Benachrichtigung schicken.
+
 ### Entfernte Einträge
 Verschwindet ein Eintrag vom Server, wird sein Sensor **nicht verfügbar**; der Verlauf
 bleibt erhalten. Das Gerät kann dann unter **Geräte & Dienste** gelöscht werden.

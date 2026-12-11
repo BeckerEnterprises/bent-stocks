@@ -21,11 +21,14 @@ from .const import (
     CONF_CRYPTO,
     CONF_FUNDS,
     CONF_SCAN_INTERVAL,
+    CONF_STALE_HOURS,
     CRYPTO_FILE,
     DEFAULT_BASE_URL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_STALE_HOURS,
     DOMAIN,
     FUNDS_FILE,
+    MAX_STALE_HOURS,
     MIN_SCAN_INTERVAL,
 )
 from .coordinator import (
@@ -71,6 +74,18 @@ def _interval_selector() -> selector.NumberSelector:
     )
 
 
+def _stale_selector() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1,
+            max=MAX_STALE_HOURS,
+            step=1,
+            unit_of_measurement="h",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
 class BentStocksConfigFlow(ConfigFlow, domain=DOMAIN):
     """Einrichtung über die Oberfläche."""
 
@@ -95,6 +110,9 @@ class BentStocksConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_CRYPTO: user_input[CONF_CRYPTO],
                         CONF_FUNDS: user_input[CONF_FUNDS],
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_STALE_HOURS: int(
+                            user_input.get(CONF_STALE_HOURS, DEFAULT_STALE_HOURS)
+                        ),
                     },
                 )
             errors["base"] = error
@@ -117,6 +135,10 @@ class BentStocksConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_SCAN_INTERVAL,
                     default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): _interval_selector(),
+                vol.Required(
+                    CONF_STALE_HOURS,
+                    default=defaults.get(CONF_STALE_HOURS, DEFAULT_STALE_HOURS),
+                ): _stale_selector(),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -148,6 +170,9 @@ class BentStocksOptionsFlow(OptionsFlow):
                         CONF_CRYPTO: user_input[CONF_CRYPTO],
                         CONF_FUNDS: user_input[CONF_FUNDS],
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_STALE_HOURS: int(
+                            user_input.get(CONF_STALE_HOURS, DEFAULT_STALE_HOURS)
+                        ),
                     }
                 )
 
@@ -163,6 +188,10 @@ class BentStocksOptionsFlow(OptionsFlow):
                     CONF_SCAN_INTERVAL,
                     default=current(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): _interval_selector(),
+                vol.Required(
+                    CONF_STALE_HOURS,
+                    default=current(CONF_STALE_HOURS, DEFAULT_STALE_HOURS),
+                ): _stale_selector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
