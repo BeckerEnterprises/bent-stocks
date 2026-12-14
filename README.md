@@ -51,16 +51,17 @@ Liefert der Server Veränderungswerte, gibt es pro Coin zusätzlich drei Sensore
 z. B. `sensor.kryptowahrungen_bitcoin_veranderung_24_h`.
 
 ### Wertpapiere
-Ein Gerät pro Wertpapier (ISIN und WKN stehen in den Geräteinfos). Pro Börse gibt es
-drei Sensoren, z. B. für Amazon an der Börse Frankfurt:
+Ein Gerät pro Wertpapier (ISIN und WKN stehen in den Geräteinfos) mit je einem Kurs und
+drei Sensoren, z. B. für Amazon:
 
 | Entität | Inhalt |
 |---|---|
-| `sensor.amazon_com_inc_kurs_frankfurt` | Kurs in EUR |
-| `sensor.amazon_com_inc_veranderung_frankfurt` | Veränderung zum Vortag in EUR |
-| `sensor.amazon_com_inc_veranderung_in_prozent_frankfurt` | Veränderung zum Vortag in % |
+| `sensor.amazon_com_inc_kurs` | Kurs in EUR |
+| `sensor.amazon_com_inc_veranderung` | Veränderung zum Vortag in EUR |
+| `sensor.amazon_com_inc_veranderung_in_prozent` | Veränderung zum Vortag in % |
 
-Attribute: `isin`, `wkn`, `boerse`, `time`, `trend` (`up` / `down` / `flat`); der
+Attribute: `isin`, `wkn`, `type` (`fund` / `etf` / `stock`), `market` (Handelsplatz bzw.
+Quelle, z. B. „Xetra“), `updated`, `time`, `trend` (`up` / `down` / `flat`); der
 Kurs-Sensor hat zusätzlich `price_change` und `percent_change`, damit Karten Kurs und
 Veränderung aus einer Entität anzeigen können.
 
@@ -96,18 +97,23 @@ bleibt erhalten. Das Gerät kann dann unter **Geräte & Dienste** gelöscht werd
 { "BTC": { "name": "Bitcoin", "price": { "value": 55282.6, "currency": "EUR", "last_updated": "…" } } }
 ```
 
-`funds.json`
+`funds.json` (ein Kurs je Wertpapier)
 ```json
 {
   "shares": {
     "amazon": {
       "name": "Amazon.com Inc.", "isin": "US0231351067", "wkn": "906866",
-      "stock": { "1": { "boerse": "Frankfurt", "price": 223.25, "price_change": 0.05, "percent_change": 0.02 } }
+      "type": "stock", "market": "Xetra", "currency": "EUR",
+      "price": 236.6, "price_change": 0.05, "percent_change": 0.02,
+      "updated": "2026-12-14T17:35:43+01:00", "stale": false
     }
   },
-  "time": "2026-11-26T12:06:28+01:00"
+  "time": "2026-12-14T18:05:00+01:00",
+  "errors": []
 }
 ```
+Das ältere Format mit Kursen je Börse (`"stock": {"1": {...}}`) wird weiterhin gelesen;
+dann gilt der erste Kurs.
 
 ## Hinweis
 

@@ -20,7 +20,6 @@ from .coordinator import (
     CryptoCoordinator,
     Fund,
     FundsCoordinator,
-    Quote,
     trend,
 )
 
@@ -29,12 +28,12 @@ PARALLEL_UPDATES = 0
 DEFAULT_CURRENCY = "EUR"
 MANUFACTURER = "bent.stocks"
 
-# Kennzahlen je Börse: key -> (Einheit, Nachkommastellen, Wert aus Quote)
+# Kennzahlen je Wertpapier: key -> (Einheit, Nachkommastellen, Wert aus Fund)
 # Kurse kommen teils mit 3 Nachkommastellen -> ungerundet anzeigen (None).
-FUND_VALUES: dict[str, tuple[str, int | None, Callable[[Quote], float | None]]] = {
-    "price": (DEFAULT_CURRENCY, None, lambda q: q.price),
-    "change": (DEFAULT_CURRENCY, None, lambda q: q.price_change),
-    "percent": (PERCENTAGE, 2, lambda q: q.percent_change),
+FUND_VALUES: dict[str, tuple[str | None, int | None, Callable[[Fund], float | None]]] = {
+    "price": (None, None, lambda f: f.price),
+    "change": (None, None, lambda f: f.price_change),
+    "percent": (PERCENTAGE, 2, lambda f: f.percent_change),
 }
 
 # Zeiträume, für die bei Krypto eigene Veränderungs-Sensoren entstehen
@@ -83,7 +82,7 @@ async def async_setup_entry(
         entry.async_on_unload(crypto.async_add_listener(_add_new_coins))
 
     if (funds := data.funds) is not None:
-        known_quotes: set[tuple[str, str]] = set()
+        known_funds: set[str] = set()
 
         @callback
         def _add_new_quotes() -> None:
@@ -91,15 +90,13 @@ async def async_setup_entry(
                 return
             new: list[FundSensor] = []
             for fund in funds.data.funds.values():
-                for quote in fund.quotes.values():
-                    ident = (fund.key, quote.exchange_id)
-                    if ident in known_quotes:
-                        continue
-                    known_quotes.add(ident)
-                    new.extend(
-                        FundSensor(funds, entry.entry_id, fund, quote, value_key)
-                        for value_key in FUND_VALUES
-                    )
+                if fund.key in known_funds:
+                    continue
+                known_funds.add(fund.key)
+                new.extend(
+                    FundSensor(funds, entry.entry_id, fund, value_key)
+                    for value_key in FUND_VALUES
+                )
             if new:
                 async_add_entities(new)
 
@@ -238,7 +235,7 @@ class CryptoChangeSensor(_CryptoBase):
 
 
 class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
-    """Kurs, Veränderung oder prozentuale Veränderung eines Wertpapiers an einer Börse."""
+    """Kurs, Veränderung oder prozentuale Veränderung eines Wertpapiers."""
 
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
@@ -249,20 +246,15 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
         coordinator: FundsCoordinator,
         entry_id: str,
         fund: Fund,
-        quote: Quote,
         value_key: str,
     ) -> None:
         super().__init__(coordinator)
         self.fund_key = fund.key
-        self.exchange_id = quote.exchange_id
         self.value_key = value_key
         unit, precision, self._getter = FUND_VALUES[value_key]
-        self._attr_unique_id = (
-            f"{entry_id}_funds_{fund.key}_{quote.exchange_id}_{value_key}"
-        )
-        self._attr_translation_key = value_key
-        self._attr_translation_placeholders = {"exchange": quote.exchange}
-        self._attr_native_unit_of_measurement = unit
+        self._attr_unique_id = f"{entry_id}_funds_{fund.key}_{value_key}"
+        self._attr_translation_key = f"fund_{value_key}"
+        self._attr_native_unit_of_measurement = unit or fund.currency or DEFAULT_CURRENCY
         self._attr_suggested_display_precision = precision
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry_id}_fund_{fund.key}")},
@@ -280,33 +272,26 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
         return self.coordinator.data.funds.get(self.fund_key)
 
     @property
-    def _quote(self) -> Quote | None:
-        fund = self._fund
-        return fund.quotes.get(self.exchange_id) if fund else None
-
-    @property
     def available(self) -> bool:
-        quote = self._quote
+        fund = self._fund
         return (
             self.coordinator.within_stale_limit
-            and quote is not None
-            and self._getter(quote) is not None
+            and fund is not None
+            and self._getter(fund) is not None
         )
 
     @property
     def native_value(self) -> float | None:
-        quote = self._quote
-        return self._getter(quote) if quote else None
+        fund = self._fund
+        return self._getter(fund) if fund else None
 
     @property
     def _trend(self) -> str | None:
-        quote = self._quote
-        if quote is None:
+        fund = self._fund
+        if fund is None:
             return None
         return trend(
-            quote.percent_change
-            if quote.percent_change is not None
-            else quote.price_change
+            fund.percent_change if fund.percent_change is not None else fund.price_change
         )
 
     @property
@@ -319,19 +304,19 @@ class FundSensor(CoordinatorEntity[FundsCoordinator], SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         fund = self._fund
-        quote = self._quote
-        if fund is None or quote is None:
+        if fund is None:
             return {}
         attrs: dict[str, Any] = {
             "isin": fund.isin,
             "wkn": fund.wkn,
-            "boerse": quote.exchange,
+            "type": fund.type,
+            "market": fund.market,
             "time": self.coordinator.data.time,
             "trend": self._trend,
-            "updated": quote.updated,
-            "stale": quote.stale,
+            "updated": fund.updated,
+            "stale": fund.stale,
         }
         if self.value_key == "price":
-            attrs["price_change"] = quote.price_change
-            attrs["percent_change"] = quote.percent_change
+            attrs["price_change"] = fund.price_change
+            attrs["percent_change"] = fund.percent_change
         return attrs

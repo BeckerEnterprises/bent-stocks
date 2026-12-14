@@ -63,28 +63,23 @@ class CryptoCoin:
 
 
 @dataclass(slots=True)
-class Quote:
-    """Kurs eines Wertpapiers an einer Börse."""
-
-    exchange_id: str
-    exchange: str
-    price: float | None
-    price_change: float | None
-    percent_change: float | None
-    updated: str | None = None
-    # True, wenn der Kurs aus einem früheren Abruf stammt (Server oder Integration).
-    stale: bool = False
-
-
-@dataclass(slots=True)
 class Fund:
-    """Ein Wertpapier aus funds.json."""
+    """Ein Wertpapier aus funds.json mit genau einem Kurs."""
 
     key: str
     name: str
     isin: str | None
     wkn: str | None
-    quotes: dict[str, Quote] = field(default_factory=dict)
+    type: str | None = None
+    # Handelsplatz bzw. Quelle des Kurses, z. B. "Xetra"
+    market: str | None = None
+    price: float | None = None
+    price_change: float | None = None
+    percent_change: float | None = None
+    currency: str | None = None
+    updated: str | None = None
+    # True, wenn der Kurs aus einem früheren Abruf stammt (Server oder Integration).
+    stale: bool = False
 
 
 @dataclass(slots=True)
@@ -93,7 +88,7 @@ class FundsData:
 
     funds: dict[str, Fund]
     time: str | None
-    # Vom Server gemeldete Abruffehler: [{"key", "boerse", "message"}]
+    # Vom Server gemeldete Abruffehler: [{"key", "source", "message"}]
     errors: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -155,27 +150,28 @@ def parse_funds(raw: Any) -> FundsData:
         if not isinstance(item, dict):
             _LOGGER.debug("funds.json: Eintrag %s übersprungen", key)
             continue
-        fund = Fund(
+        quote = item
+        market = item.get("market")
+        if "price" not in item and isinstance(item.get("stock"), dict):
+            # Älteres Format mit Kursen je Börse: den ersten Kurs übernehmen.
+            first = next(
+                (q for q in item["stock"].values() if isinstance(q, dict)), {}
+            )
+            quote, market = first, first.get("boerse")
+        funds[str(key)] = Fund(
             key=str(key),
             name=_to_str(item.get("name")) or str(key),
             isin=_to_str(item.get("isin")),
             wkn=_to_str(item.get("wkn")),
+            type=_to_str(item.get("type")),
+            market=_to_str(market),
+            price=_to_float(quote.get("price")),
+            price_change=_to_float(quote.get("price_change")),
+            percent_change=_to_float(quote.get("percent_change")),
+            currency=_to_str(item.get("currency")) or "EUR",
+            updated=_to_str(quote.get("updated")),
+            stale=quote.get("stale") is True,
         )
-        stock = item.get("stock")
-        if isinstance(stock, dict):
-            for exchange_id, quote in stock.items():
-                if not isinstance(quote, dict):
-                    continue
-                fund.quotes[str(exchange_id)] = Quote(
-                    exchange_id=str(exchange_id),
-                    exchange=_to_str(quote.get("boerse")) or f"Börse {exchange_id}",
-                    price=_to_float(quote.get("price")),
-                    price_change=_to_float(quote.get("price_change")),
-                    percent_change=_to_float(quote.get("percent_change")),
-                    updated=_to_str(quote.get("updated")),
-                    stale=quote.get("stale") is True,
-                )
-        funds[fund.key] = fund
     errors = [e for e in raw.get("errors") or [] if isinstance(e, dict)]
     return FundsData(funds=funds, time=_to_str(raw.get("time")), errors=errors)
 
@@ -311,41 +307,32 @@ class FundsCoordinator(_BaseCoordinator[FundsData]):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._cache: dict[tuple[str, str], tuple[Fund, Quote, datetime]] = {}
+        self._cache: dict[str, tuple[Fund, datetime]] = {}
 
     def _parse(self, raw: Any) -> FundsData:
         return parse_funds(raw)
 
     def _apply_retention(self, data: FundsData, now: datetime) -> FundsData:
         for fund in data.funds.values():
-            for quote in fund.quotes.values():
-                if quote.price is not None and not quote.stale:
-                    self._cache[(fund.key, quote.exchange_id)] = (fund, quote, now)
-        for (key, exchange_id), (fund, quote, seen) in list(self._cache.items()):
-            current_fund = data.funds.get(key)
-            current = current_fund.quotes.get(exchange_id) if current_fund else None
+            if fund.price is not None and not fund.stale:
+                self._cache[fund.key] = (fund, now)
+        for key, (fund, seen) in list(self._cache.items()):
+            current = data.funds.get(key)
             if current is not None and current.price is not None:
                 continue
             if now - seen > self.stale_limit:
-                del self._cache[(key, exchange_id)]
+                del self._cache[key]
                 continue
-            if current_fund is None:
-                current_fund = replace(fund, quotes={})
-                data.funds[key] = current_fund
-            current_fund.quotes[exchange_id] = replace(quote, stale=True)
+            data.funds[key] = replace(fund, stale=True)
         return data
 
     def _data_problems(self) -> list[str]:
         problems = [
-            f"Abruf {e.get('key')}/{e.get('boerse')} fehlgeschlagen: {e.get('message')}"
+            f"Abruf {e.get('key')}/{e.get('source') or e.get('boerse')} "
+            f"fehlgeschlagen: {e.get('message')}"
             for e in self.data.errors
         ]
-        stale = sorted(
-            f"{fund.name} ({quote.exchange})"
-            for fund in self.data.funds.values()
-            for quote in fund.quotes.values()
-            if quote.stale
-        )
+        stale = sorted(fund.name for fund in self.data.funds.values() if fund.stale)
         if stale:
             problems.append(f"Veraltete Kurse: {', '.join(stale)}")
         return problems

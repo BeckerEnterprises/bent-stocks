@@ -57,15 +57,6 @@
   },
   "entity": {
     "sensor": {
-      "price": {
-        "name": "Price {exchange}"
-      },
-      "change": {
-        "name": "Change {exchange}"
-      },
-      "percent": {
-        "name": "Change percent {exchange}"
-      },
       "crypto_change_24h": {
         "name": "{coin} change 24 h"
       },
@@ -74,6 +65,15 @@
       },
       "crypto_change_30d": {
         "name": "{coin} change 30 days"
+      },
+      "fund_price": {
+        "name": "Price"
+      },
+      "fund_change": {
+        "name": "Change"
+      },
+      "fund_percent": {
+        "name": "Change percent"
       }
     },
     "binary_sensor": {

@@ -35,13 +35,31 @@ FUNDS: dict[str, Any] = {
             "name": "Amazon.com Inc.",
             "isin": "US0231351067",
             "wkn": "906866",
-            "stock": {
-                "1": {"boerse": "Frankfurt", "price": 223.25, "price_change": 0.05, "percent_change": 0.02},
-                "47": {"boerse": "Stuttgart", "price": 223, "price_change": -0.05, "percent_change": -0.02},
-            },
-        }
+            "type": "stock",
+            "market": "Xetra",
+            "price": 223.25,
+            "price_change": 0.05,
+            "percent_change": 0.02,
+            "currency": "EUR",
+            "updated": "2026-12-14T17:29:58+01:00",
+            "stale": False,
+        },
+        "talanx": {
+            "name": "Talanx AG",
+            "isin": "DE000TLX1005",
+            "wkn": "TLX100",
+            "type": "stock",
+            "market": "Xetra",
+            "price": 136.0,
+            "price_change": -0.6,
+            "percent_change": -0.44,
+            "currency": "EUR",
+            "updated": "2026-12-14T17:30:11+01:00",
+            "stale": False,
+        },
     },
-    "time": "2026-11-26T12:06:28+01:00",
+    "time": "2026-12-14T18:05:00+01:00",
+    "errors": [],
 }
 
 
